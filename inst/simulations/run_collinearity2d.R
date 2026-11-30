@@ -8,7 +8,9 @@
 #   system.file("simulations", "run_collinearity2d.R", package = "VFmixing")
 #
 # Each seed draws one angle theta and fits the low error, medium complexity
-# setting with 2x BIC + bootstrap (B = 20).
+# setting with 2x BIC + bootstrap (B = 20). The noise is isotropic (the same in
+# both dimensions, like GPS error); pass error_type = "per_dimension" for noise
+# scaled to each dimension's movement.
 # Each seed takes roughly 1 minute on one core. Seeds are independent,
 # so they can be split across machines or cores (for example, seeds 1:50 on one
 # and 51:100 on another, or one block of seeds per task of a job array).

@@ -62,3 +62,26 @@ test_that("progress is printed as the replicate runs", {
 
   expect_length(testthat::capture_messages(small_run(1, keep_fits = FALSE)), 0)
 })
+
+test_that("the noise is isotropic by default and per dimension on request", {
+  noise_sd = function(run){
+    d = run$Data[[1]]
+    apply(as.matrix(d$SimData[, -1]) - as.matrix(d$TrueData[, -1]), 2, stats::sd)
+  }
+  path_var = function(run){apply(as.matrix(run$Data[[1]]$TrueData[, -1]), 2, stats::var)}
+
+  iso = small_run(3, keep_fits = FALSE, variants = "2x BIC")
+  per = small_run(3, keep_fits = FALSE, variants = "2x BIC", error_type = "per_dimension")
+
+  expect_identical(iso$Settings$error_type, "isotropic")
+  expect_identical(per$Settings$error_type, "per_dimension")
+  # same angle and true path; only the noise differs
+  expect_identical(iso$Theta, per$Theta)
+  expect_identical(iso$Data[[1]]$TrueData, per$Data[[1]]$TrueData)
+
+  expect_equal(unname(noise_sd(iso)), rep(sqrt(mean(path_var(iso))/1e4), 2), tolerance = 0.15)
+  expect_equal(unname(noise_sd(per)), unname(sqrt(path_var(per)/1e4)), tolerance = 0.15)
+  expect_equal(iso$Results$error_sd, sqrt(mean(path_var(iso))/1e4))
+
+  expect_error(small_run(1, error_type = "pooled"), "error_type")
+})
