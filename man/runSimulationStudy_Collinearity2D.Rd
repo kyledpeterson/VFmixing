@@ -34,9 +34,9 @@ runSimulationStudy_Collinearity2D(
 \item{error_snr}{a named numeric vector. The positional signal-to-noise ratios, named by level: the noise
 variance is the true path's variance divided by the ratio (see \code{error_type} and Details).}
 
-\item{error_type}{\code{"isotropic"} (the default) for the same noise variance in every dimension, the path's
-variance averaged over the dimensions divided by the ratio, or \code{"per_dimension"} for each dimension's own
-variance divided by the ratio. See Details.}
+\item{error_type}{a character vector of distinct noise types, from \code{"isotropic"} (the same noise variance in
+every dimension) and \code{"per_dimension"} (each dimension's own variance divided by the ratio). Each type is a
+separate setting, on the same true path. The default runs both. See Details.}
 
 \item{n_regions}{a named numeric vector. The number of regions in the true trajectories, named by complexity level.}
 
@@ -83,7 +83,8 @@ a list with:
 \item \code{Settings}: every setting used.
 \item \code{Theta}: the replicate's angle, in radians.
 \item \code{VectorFields}: the base vector fields function at that angle, e.g. for \code{\link[=visualizeEstTraj]{visualizeEstTraj()}}.
-\item \code{Results}: a data frame with one row per setting and variant, holding \eqn{\theta} and the metrics.
+\item \code{Results}: a data frame with one row per setting (error level, complexity and noise type, in column
+\code{error_type}) and variant, holding \eqn{\theta} and the metrics.
 \item \code{Data}: for each setting, the true trajectory (\code{TrueTraj}), true path (\code{TrueData}) and observed data (\code{SimData}).
 \item \code{Fits}: if \code{keep_fits}, the estimated path, trajectory and (with the bootstrap) variance pieces for each setting and variant.
 }
@@ -96,7 +97,7 @@ fields affects estimation. The two constant fields in 2-D are
 \eqn{\theta = \pi/2} and become collinear, with the trajectories harder to
 tell apart, as \eqn{\theta} goes to 0. Each replicate draws one angle
 \eqn{\theta \sim U(0, \pi/2)}. Then, for every combination of positional
-error level and true trajectory complexity, it simulates a data set with
+error level, true trajectory complexity and noise type, it simulates a data set with
 that angle and fits FullFours paths followed by OneShot trajectories,
 recording accuracy, coverage, interval width and run time. Run it with
 seeds 1, 2, ..., N to reproduce the full study.
@@ -106,19 +107,27 @@ function, apart from the package's estimation and evaluation functions.
 }
 \details{
 \strong{Data.} First \eqn{\theta} is drawn uniformly on \code{theta_range}, once for
-the whole replicate. Then, for each setting, true trajectories with the
+the whole replicate. Then, for each error level and complexity, true trajectories with the
 complexity's number of equally spaced regions on \eqn{[0, t_{end}]} are
 drawn with
 \code{\link[=generateFullTrajectory]{generateFullTrajectory()}} (\code{sigma}, \code{k}). The true path is the
 \code{\link[=RungeKutta]{RungeKutta()}} solution through the trajectory-weighted fields from a start
 position drawn uniformly on \code{start_range} in each dimension, with time step
-\code{t_step}. The observed data add independent normal noise to each position.
-With \code{error_type = "isotropic"} (the default) the noise has the same variance in
-every dimension, like GPS error: the true path's variance averaged over the
-dimensions, divided by the error level's signal-to-noise ratio (\code{error_snr}).
-With \code{"per_dimension"} each dimension's variance is its own variance along the
-true path divided by the ratio, so the noise shrinks with the movement in that
-dimension and the angle barely affects accuracy. All data sets are simulated
+\code{t_step}. The observed data add independent normal noise to each position,
+once for each noise type in \code{error_type}, all to the same true path, so the
+noise types are compared on the same angle and trajectories:
+\itemize{
+\item \code{"isotropic"}: the same variance in every dimension, like GPS error: the
+true path's variance averaged over the dimensions, divided by the error
+level's signal-to-noise ratio (\code{error_snr}). Collinearity costs accuracy:
+at small angles the drifter moves little across the x-axis, but the noise
+there stays the same.
+\item \code{"per_dimension"}: each dimension's variance is its own variance along the
+true path divided by the ratio, so the noise shrinks with the movement in
+that dimension and the angle barely affects accuracy.
+}
+
+All data sets are simulated
 (in a fixed order) before any fitting.
 
 \strong{Variants.} Every variant fits a FullFours path and OneShot trajectories
