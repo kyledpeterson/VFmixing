@@ -24,9 +24,13 @@
 #' [generateFullTrajectory()] (`sigma`, `k`). The true path is the
 #' [RungeKutta()] solution through the trajectory-weighted fields from a start
 #' position drawn uniformly on `start_range` in each dimension, with time step
-#' `t_step`. The observed data add independent normal noise
-#' to each position, with each dimension's variance its variance along the
-#' true path divided by the error level's signal-to-noise ratio (`error_snr`). All data sets are simulated
+#' `t_step`. The observed data add independent normal noise to each position.
+#' With `error_type = "isotropic"` (the default) the noise has the same variance in
+#' every dimension, like GPS error: the true path's variance averaged over the
+#' dimensions, divided by the error level's signal-to-noise ratio (`error_snr`).
+#' With `"per_dimension"` each dimension's variance is its own variance along the
+#' true path divided by the ratio, so the noise shrinks with the movement in that
+#' dimension and the angle barely affects accuracy. All data sets are simulated
 #' (in a fixed order) before any fitting.
 #'
 #' **Variants.** Every variant fits a FullFours path and OneShot trajectories
@@ -43,7 +47,7 @@
 #'
 #' **Metrics.** For each setting and variant:
 #' * `error_sd`: the noise standard deviation the data set got, averaged over
-#'   the dimensions.
+#'   the dimensions (with isotropic noise, the same in every dimension).
 #' * `theta`: the replicate's angle, in radians.
 #' * `path_rmse`: root mean squared distance between the estimated and true
 #'   positions at the data times.
@@ -64,8 +68,11 @@
 #' If a fit fails, its metrics are `NA` and the error message is recorded.
 #'
 #' @param seed an integer. The random seed for this replicate.
-#' @param error_snr a named numeric vector. The positional signal-to-noise ratios, named by level: each
-#' dimension's noise variance is that dimension's variance along the true path divided by the ratio. See Details.
+#' @param error_snr a named numeric vector. The positional signal-to-noise ratios, named by level: the noise
+#' variance is the true path's variance divided by the ratio (see `error_type` and Details).
+#' @param error_type `"isotropic"` (the default) for the same noise variance in every dimension, the path's
+#' variance averaged over the dimensions divided by the ratio, or `"per_dimension"` for each dimension's own
+#' variance divided by the ratio. See Details.
 #' @param n_regions a named numeric vector. The number of regions in the true trajectories, named by complexity level.
 #' @param theta_range a numeric vector of length 2 within \eqn{[0, \pi/2]}. The range of the uniform angle, in radians.
 #' @param variants a character vector of variants. See Details.
@@ -114,6 +121,7 @@
 #'
 runSimulationStudy_Collinearity2D = function(seed,
                                              error_snr = c(low = 1e8),
+                                             error_type = c("isotropic", "per_dimension"),
                                              n_regions = c(med = 10),
                                              theta_range = c(0, pi/2),
                                              variants = "2x BIC + bootstrap", B = 20, traj_refine = 1, cores = 1,
@@ -151,6 +159,13 @@ runSimulationStudy_Collinearity2D = function(seed,
 
   if(is.null(names(error_snr)) || any(names(error_snr) == "") || any(!is.finite(error_snr)) || any(error_snr <= 0)){
     stop("error_snr must be a named vector of positive signal-to-noise ratios.", call. = FALSE)
+  }
+
+  if(identical(error_type, c("isotropic", "per_dimension"))){
+    error_type = "isotropic"
+  }
+  if(length(error_type) != 1 || !(error_type %in% c("isotropic", "per_dimension"))){
+    stop("error_type must be \"isotropic\" or \"per_dimension\".", call. = FALSE)
   }
 
   if(is.null(names(n_regions)) || any(names(n_regions) == "") || any(n_regions < 1) || any(n_regions != round(n_regions))){
@@ -191,6 +206,17 @@ runSimulationStudy_Collinearity2D = function(seed,
 
   # ---- Simulate one data set -------------------------------------------------
 
+  # Each dimension's noise standard deviation: isotropic noise uses the path's
+  # variance averaged over the dimensions for all of them
+  noiseSDs = function(true_data, error_snr){
+    v = apply(as.matrix(true_data[, -1]), 2, stats::var)
+    if(error_type == "isotropic"){
+      v = rep(mean(v), length(v))
+    }
+    sqrt(v/error_snr)
+  }
+
+
   simulateData = function(n_true_regions, error_snr, vectorFields){
 
     traj_splits = seq(0, t_end, length.out = n_true_regions + 1)
@@ -202,8 +228,9 @@ runSimulationStudy_Collinearity2D = function(seed,
                            TrajList = true_traj, TrajTimeSplits = traj_splits, endTime = t_end, t_step = t_step)
 
     sim_data = true_data
+    sds = noiseSDs(true_data, error_snr)
     for(d in seq_len(n_dim)){
-      sim_data[, d + 1] = sim_data[, d + 1] + stats::rnorm(nrow(sim_data), mean = 0, sd = sqrt(stats::var(true_data[, d + 1])/error_snr))
+      sim_data[, d + 1] = sim_data[, d + 1] + stats::rnorm(nrow(sim_data), mean = 0, sd = sds[d])
     }
 
     list(TrueTraj = list(Traj = true_traj, TimeSplits = traj_splits), TrueData = true_data, SimData = sim_data)
@@ -334,7 +361,7 @@ runSimulationStudy_Collinearity2D = function(seed,
   }
   # The noise standard deviation a data set got, averaged over the dimensions
   noiseSD = function(true_data, error_snr){
-    mean(sqrt(apply(as.matrix(true_data[, -1]), 2, stats::var)/error_snr))
+    mean(noiseSDs(true_data, error_snr))
   }
 
 
@@ -385,7 +412,7 @@ runSimulationStudy_Collinearity2D = function(seed,
   say("done in ", sprintf("%.1f", as.numeric(difftime(Sys.time(), run_start, units = "mins"))), " min")
 
   out = list(Seed = seed,
-             Settings = list(study = "Collinearity2D", error_snr = error_snr, n_regions = n_regions, theta_range = theta_range,
+             Settings = list(study = "Collinearity2D", error_snr = error_snr, error_type = error_type, n_regions = n_regions, theta_range = theta_range,
                              variants = variants, B = B, traj_refine = traj_refine, cores = cores, patience = patience, t_end = t_end, t_step = t_step,
                              path_nsplits = path_nsplits, traj_nsplits = traj_nsplits, CL = CL,
                              sigma = sigma, k = k, start_range = start_range),
