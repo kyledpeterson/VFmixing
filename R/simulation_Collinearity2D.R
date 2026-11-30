@@ -8,7 +8,7 @@
 #' \eqn{\theta = \pi/2} and become collinear, with the trajectories harder to
 #' tell apart, as \eqn{\theta} goes to 0. Each replicate draws one angle
 #' \eqn{\theta \sim U(0, \pi/2)}. Then, for every combination of positional
-#' error level and true trajectory complexity, it simulates a data set with
+#' error level, true trajectory complexity and noise type, it simulates a data set with
 #' that angle and fits FullFours paths followed by OneShot trajectories,
 #' recording accuracy, coverage, interval width and run time. Run it with
 #' seeds 1, 2, ..., N to reproduce the full study.
@@ -18,19 +18,25 @@
 #'
 #' @details
 #' **Data.** First \eqn{\theta} is drawn uniformly on `theta_range`, once for
-#' the whole replicate. Then, for each setting, true trajectories with the
+#' the whole replicate. Then, for each error level and complexity, true trajectories with the
 #' complexity's number of equally spaced regions on \eqn{[0, t_{end}]} are
 #' drawn with
 #' [generateFullTrajectory()] (`sigma`, `k`). The true path is the
 #' [RungeKutta()] solution through the trajectory-weighted fields from a start
 #' position drawn uniformly on `start_range` in each dimension, with time step
-#' `t_step`. The observed data add independent normal noise to each position.
-#' With `error_type = "isotropic"` (the default) the noise has the same variance in
-#' every dimension, like GPS error: the true path's variance averaged over the
-#' dimensions, divided by the error level's signal-to-noise ratio (`error_snr`).
-#' With `"per_dimension"` each dimension's variance is its own variance along the
-#' true path divided by the ratio, so the noise shrinks with the movement in that
-#' dimension and the angle barely affects accuracy. All data sets are simulated
+#' `t_step`. The observed data add independent normal noise to each position,
+#' once for each noise type in `error_type`, all to the same true path, so the
+#' noise types are compared on the same angle and trajectories:
+#' * `"isotropic"`: the same variance in every dimension, like GPS error: the
+#'   true path's variance averaged over the dimensions, divided by the error
+#'   level's signal-to-noise ratio (`error_snr`). Collinearity costs accuracy:
+#'   at small angles the drifter moves little across the x-axis, but the noise
+#'   there stays the same.
+#' * `"per_dimension"`: each dimension's variance is its own variance along the
+#'   true path divided by the ratio, so the noise shrinks with the movement in
+#'   that dimension and the angle barely affects accuracy.
+#'
+#' All data sets are simulated
 #' (in a fixed order) before any fitting.
 #'
 #' **Variants.** Every variant fits a FullFours path and OneShot trajectories
@@ -70,9 +76,9 @@
 #' @param seed an integer. The random seed for this replicate.
 #' @param error_snr a named numeric vector. The positional signal-to-noise ratios, named by level: the noise
 #' variance is the true path's variance divided by the ratio (see `error_type` and Details).
-#' @param error_type `"isotropic"` (the default) for the same noise variance in every dimension, the path's
-#' variance averaged over the dimensions divided by the ratio, or `"per_dimension"` for each dimension's own
-#' variance divided by the ratio. See Details.
+#' @param error_type a character vector of distinct noise types, from `"isotropic"` (the same noise variance in
+#' every dimension) and `"per_dimension"` (each dimension's own variance divided by the ratio). Each type is a
+#' separate setting, on the same true path. The default runs both. See Details.
 #' @param n_regions a named numeric vector. The number of regions in the true trajectories, named by complexity level.
 #' @param theta_range a numeric vector of length 2 within \eqn{[0, \pi/2]}. The range of the uniform angle, in radians.
 #' @param variants a character vector of variants. See Details.
@@ -100,7 +106,8 @@
 #' * `Settings`: every setting used.
 #' * `Theta`: the replicate's angle, in radians.
 #' * `VectorFields`: the base vector fields function at that angle, e.g. for [visualizeEstTraj()].
-#' * `Results`: a data frame with one row per setting and variant, holding \eqn{\theta} and the metrics.
+#' * `Results`: a data frame with one row per setting (error level, complexity and noise type, in column
+#'   `error_type`) and variant, holding \eqn{\theta} and the metrics.
 #' * `Data`: for each setting, the true trajectory (`TrueTraj`), true path (`TrueData`) and observed data (`SimData`).
 #' * `Fits`: if `keep_fits`, the estimated path, trajectory and (with the bootstrap) variance pieces for each setting and variant.
 #' @export
@@ -161,11 +168,9 @@ runSimulationStudy_Collinearity2D = function(seed,
     stop("error_snr must be a named vector of positive signal-to-noise ratios.", call. = FALSE)
   }
 
-  if(identical(error_type, c("isotropic", "per_dimension"))){
-    error_type = "isotropic"
-  }
-  if(length(error_type) != 1 || !(error_type %in% c("isotropic", "per_dimension"))){
-    stop("error_type must be \"isotropic\" or \"per_dimension\".", call. = FALSE)
+  if(!is.character(error_type) || length(error_type) < 1 || anyDuplicated(error_type) ||
+     !all(error_type %in% c("isotropic", "per_dimension"))){
+    stop("error_type must be \"isotropic\", \"per_dimension\" or both.", call. = FALSE)
   }
 
   if(is.null(names(n_regions)) || any(names(n_regions) == "") || any(n_regions < 1) || any(n_regions != round(n_regions))){
@@ -199,25 +204,29 @@ runSimulationStudy_Collinearity2D = function(seed,
 
   # ---- Settings --------------------------------------------------------------
 
-  settings = expand.grid(error_level = names(error_snr), complexity = names(n_regions), stringsAsFactors = FALSE)
+  # error_type varies fastest: the noise types of one error level and complexity
+  # are added to the same true path (see simulateData)
+  settings = expand.grid(error_type = error_type, error_level = names(error_snr), complexity = names(n_regions),
+                         stringsAsFactors = FALSE)[, c("error_level", "complexity", "error_type")]
   settings$error_snr = unname(error_snr[settings$error_level])
   settings$n_true_regions = unname(n_regions[settings$complexity])
-  settings$name = stringr::str_c("error_", settings$error_level, ".complexity_", settings$complexity)
+  settings$name = stringr::str_c("error_", settings$error_level, ".complexity_", settings$complexity, ".noise_", settings$error_type)
 
   # ---- Simulate one data set -------------------------------------------------
 
   # Each dimension's noise standard deviation: isotropic noise uses the path's
   # variance averaged over the dimensions for all of them
-  noiseSDs = function(true_data, error_snr){
+  noiseSDs = function(true_data, error_snr, type){
     v = apply(as.matrix(true_data[, -1]), 2, stats::var)
-    if(error_type == "isotropic"){
+    if(type == "isotropic"){
       v = rep(mean(v), length(v))
     }
     sqrt(v/error_snr)
   }
 
 
-  simulateData = function(n_true_regions, error_snr, vectorFields){
+  # One true path, then one noisy data set per entry of `types` (all from that path)
+  simulateData = function(n_true_regions, error_snr, types, vectorFields){
 
     traj_splits = seq(0, t_end, length.out = n_true_regions + 1)
     true_traj = generateFullTrajectory(TimeSplits = traj_splits, numModels = n_models, sigma = sigma, k = k)
@@ -227,13 +236,14 @@ runSimulationStudy_Collinearity2D = function(seed,
     true_data = RungeKutta(startTime = 0, startPos = start_pos, baseVectorFields = vectorFields,
                            TrajList = true_traj, TrajTimeSplits = traj_splits, endTime = t_end, t_step = t_step)
 
-    sim_data = true_data
-    sds = noiseSDs(true_data, error_snr)
-    for(d in seq_len(n_dim)){
-      sim_data[, d + 1] = sim_data[, d + 1] + stats::rnorm(nrow(sim_data), mean = 0, sd = sds[d])
-    }
-
-    list(TrueTraj = list(Traj = true_traj, TimeSplits = traj_splits), TrueData = true_data, SimData = sim_data)
+    lapply(types, function(type){
+      sim_data = true_data
+      sds = noiseSDs(true_data, error_snr, type)
+      for(d in seq_len(n_dim)){
+        sim_data[, d + 1] = sim_data[, d + 1] + stats::rnorm(nrow(sim_data), mean = 0, sd = sds[d])
+      }
+      list(TrueTraj = list(Traj = true_traj, TimeSplits = traj_splits), TrueData = true_data, SimData = sim_data)
+    })
 
   }
 
@@ -360,8 +370,8 @@ runSimulationStudy_Collinearity2D = function(seed,
 
   }
   # The noise standard deviation a data set got, averaged over the dimensions
-  noiseSD = function(true_data, error_snr){
-    mean(noiseSDs(true_data, error_snr))
+  noiseSD = function(true_data, error_snr, type){
+    mean(noiseSDs(true_data, error_snr, type))
   }
 
 
@@ -380,10 +390,15 @@ runSimulationStudy_Collinearity2D = function(seed,
   theta = stats::runif(1, min = theta_range[1], max = theta_range[2])
   vectorFields = makeVectorFields(theta)
 
-  sim_data = lapply(seq_len(nrow(settings)), function(i){
-    say("simulating data set ", i, "/", nrow(settings), ": ", settings$name[i])
-    simulateData(n_true_regions = settings$n_true_regions[i], error_snr = settings$error_snr[i], vectorFields = vectorFields)
-  })
+  # One true path per error level and complexity, with every noise type added to it
+  groups = which(!duplicated(settings[, c("error_level", "complexity")]))
+  sim_data = do.call(c, lapply(seq_along(groups), function(g){
+    i = groups[g]
+    say("simulating data set ", g, "/", length(groups), ": error_", settings$error_level[i], ".complexity_",
+        settings$complexity[i], " (noise: ", paste(error_type, collapse = ", "), ")")
+    simulateData(n_true_regions = settings$n_true_regions[i], error_snr = settings$error_snr[i], types = error_type,
+                 vectorFields = vectorFields)
+  }))
   names(sim_data) = settings$name
 
   results = list()
@@ -400,7 +415,8 @@ runSimulationStudy_Collinearity2D = function(seed,
           sprintf(" (%.1f s)", fit$metrics$time_total),
           if(!is.na(fit$metrics$error)) stringr::str_c(" FAILED: ", fit$metrics$error))
 
-      results[[length(results) + 1]] = data.frame(seed = seed, error_sd = noiseSD(sim_data[[i]]$TrueData, settings$error_snr[i]), settings[i, c("error_level", "error_snr", "complexity", "n_true_regions")],
+      results[[length(results) + 1]] = data.frame(seed = seed, error_sd = noiseSD(sim_data[[i]]$TrueData, settings$error_snr[i], settings$error_type[i]),
+                                                  settings[i, c("error_level", "error_snr", "complexity", "n_true_regions", "error_type")],
                                                   fit$metrics, row.names = NULL, check.names = FALSE)
 
       if(keep_fits){
