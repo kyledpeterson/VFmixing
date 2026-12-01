@@ -11,7 +11,8 @@ RungeKutta(
   TrajList,
   TrajTimeSplits,
   endTime,
-  t_step = 0.01
+  t_step = 0.01,
+  substeps = 1
 )
 }
 \arguments{
@@ -27,18 +28,22 @@ RungeKutta(
 
 \item{endTime}{a numeric scalar.}
 
-\item{t_step}{a positive numeric scalar. The time grid size for the Runge-Kutta method.}
+\item{t_step}{a positive numeric scalar. The time grid size of the returned path.}
+
+\item{substeps}{a positive whole number. The number of Runge-Kutta steps taken per \code{t_step}, each of length
+\code{t_step/substeps}; only the positions at the \code{t_step} grid are returned. Use more than 1 when the vector fields
+change over distances shorter than the path moves in one \code{t_step}. The default, 1, steps once per \code{t_step}.}
 }
 \value{
-a numeric matrix. Each row is a time and position of the path through the trajectory-weighted vector field.
+a data frame. Each row is a time and position of the path through the trajectory-weighted vector field.
 }
 \description{
 4th-Order Runge-Kutta Method
 }
 \examples{
-RungeKutta(startTime = 0, startPos = c(1,1), 
+RungeKutta(startTime = 0, startPos = c(1,1),
            baseVectorFields = baseVectorFields,
-           TrajList = ExTraj$Traj, TrajTimeSplits = ExTraj$TimeSplits, 
+           TrajList = ExTraj$Traj, TrajTimeSplits = ExTraj$TimeSplits,
            endTime = 5, t_step = 0.01)
 
 }
