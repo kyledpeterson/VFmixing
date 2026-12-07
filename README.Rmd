@@ -27,7 +27,7 @@ You can install the development version of VFmixing from [GitHub](https://github
 
 ``` r
 # install.packages("pak")
-pak::pak("jrodu/VFmixing")
+pak::pak("kyledpeterson/VFmixing")
 ```
 
 ## Example
