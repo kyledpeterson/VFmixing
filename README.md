@@ -407,7 +407,7 @@ run can be stopped and resumed, or split across machines by seed.
 | `runSimulationStudy_MoreModels2D()` | rotation, expansion and a uniform current rotating in time at a random rate (3 fields in 2-D) | low error, low and medium complexity | 2x BIC + bootstrap |
 | `runSimulationStudy_ErrorProcess2D()` | rotation and expansion, noisy velocity at a random SNR | low error, medium complexity | 2x BIC + bootstrap |
 | `runSimulationStudy_Misspecification2D()` | data from rotation and expansion, fit with scaled versions | low error, medium complexity | 2x BIC + bootstrap |
-| `runSimulationStudy_Continuity2D()` | random gridded fields, nearest / bilinear / bicubic | low error, medium complexity, 3 continuities | 2x BIC + bootstrap |
+| `runSimulationStudy_Continuity2D()` | random gridded fields, nearest / bilinear / bicubic; data simulated with the same fields or the smooth fields the grids sample | low error, medium complexity, 3 continuities, 2 data sources | 2x BIC + bootstrap |
 
 Positional error is set by a signal-to-noise ratio, scaled to how far each
 simulated drifter travels: each dimension's noise variance is that

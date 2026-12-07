@@ -1,9 +1,11 @@
 skip_if_not_installed("akima")
 
 # A small, quick version of the study
-small_run = function(seed, progress = FALSE, continuity = c("discontinuous", "continuous", "differentiable"), B = 3, ...){
+small_run = function(seed, progress = FALSE, continuity = c("discontinuous", "continuous", "differentiable"), B = 3,
+                     simulate_with = "interpolated", ...){
   runSimulationStudy_Continuity2D(seed = seed, error_snr = c(med = 1e4), n_regions = c(low = 2), t_end = 4,
-                                  traj_nsplits = 20, continuity = continuity, B = B, progress = progress, ...)
+                                  traj_nsplits = 20, continuity = continuity, B = B, progress = progress,
+                                  simulate_with = simulate_with, ...)
 }
 
 test_that("the study draws two grids and builds a field for each continuity", {
@@ -44,7 +46,7 @@ test_that("the study draws two grids and builds a field for each continuity", {
 test_that("one replicate runs every continuity and records every metric", {
   run = small_run(1)
 
-  expect_named(run, c("Seed", "Settings", "Grids", "VectorFields", "Results", "Data", "Fits"))
+  expect_named(run, c("Seed", "Settings", "Grids", "VectorFields", "AnalyticFields", "Results", "Data", "Fits"))
   r = run$Results
   expect_equal(nrow(r), 3)
   expect_equal(r$continuity, c("discontinuous", "continuous", "differentiable"))
@@ -86,4 +88,47 @@ test_that("progress is printed as the replicate runs", {
   expect_true(any(grepl("done in [0-9.]+ min", msgs)))
 
   expect_length(testthat::capture_messages(small_run(1, continuity = "continuous", keep_fits = FALSE)), 0)
+})
+
+test_that("the analytic fields are the smooth fields the grids were sampled from", {
+  run = small_run(1, continuity = "continuous", keep_fits = FALSE, variants = "2x BIC")
+  g1 = run$Grids[[1]]
+  g2 = run$Grids[[2]]
+  at = function(g, x, y){i = which(g$x == x & g$y == y); c(g$u[i], g$v[i])}
+  f = run$AnalyticFields
+
+  # equal to the grid at grid points
+  for(p in list(c(3, -2), c(-10, 10), c(0, 0))){
+    expect_equal(f(0, p), matrix(c(at(g1, p[1], p[2]), at(g2, p[1], p[2])), 2), tolerance = 1e-12)
+  }
+  # smooth between them: a centred difference is close to a one-sided one, unlike bilinear across a grid line
+  h = 1e-4
+  d = function(fun, x){(fun(0, c(x + h, -1.5)) - fun(0, c(x - h, -1.5)))/(2*h)}
+  expect_equal(d(f, 3) , (f(0, c(3 + h, -1.5)) - f(0, c(3, -1.5)))/h, tolerance = 1e-3)
+  # constant in time and small to save
+  expect_identical(f(0, c(1.3, 2.7)), f(5, c(1.3, 2.7)))
+  expect_lt(length(serialize(f, NULL)), 30000)
+})
+
+test_that("analytic data are simulated with the smooth fields and fit with the interpolated ones", {
+  both = small_run(2, continuity = c("continuous", "differentiable"), keep_fits = FALSE, variants = "2x BIC",
+                   simulate_with = c("interpolated", "analytic"))
+  r = both$Results
+  expect_equal(r$continuity, rep(c("continuous", "differentiable"), 2))
+  expect_equal(r$simulate_with, rep(c("interpolated", "analytic"), each = 2))
+  expect_true(all(is.na(r$error)))
+  expect_equal(both$Settings$simulate_with, c("interpolated", "analytic"))
+
+  d = both$Data[["error_med.complexity_low.continuity_continuous.simulated_analytic"]]
+  ref = RungeKutta(0, unlist(d$TrueData[1, -1]), both$AnalyticFields, d$TrueTraj$Traj, d$TrueTraj$TimeSplits, 4, 0.01)
+  expect_identical(d$TrueData, ref)
+
+  # adding the analytic settings leaves the interpolated data (and so earlier results) unchanged
+  alone = small_run(2, continuity = c("continuous", "differentiable"), keep_fits = FALSE, variants = "2x BIC")
+  expect_identical(unname(alone$Data), unname(both$Data[1:2]))
+  expect_identical(alone$Grids, both$Grids)
+})
+
+test_that("the default simulates with both the interpolated and the analytic fields", {
+  expect_equal(eval(formals(runSimulationStudy_Continuity2D)$simulate_with), c("interpolated", "analytic"))
 })
