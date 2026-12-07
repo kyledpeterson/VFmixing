@@ -9,6 +9,7 @@ runSimulationStudy_Continuity2D(
   error_snr = c(low = 1e+08),
   n_regions = c(med = 10),
   continuity = c("discontinuous", "continuous", "differentiable"),
+  simulate_with = c("interpolated", "analytic"),
   variants = "2x BIC + bootstrap",
   B = 20,
   traj_refine = 1,
@@ -37,6 +38,9 @@ dimension's noise variance is that dimension's variance along the true path divi
 \item{n_regions}{a named numeric vector. The number of regions in the true trajectories, named by complexity level.}
 
 \item{continuity}{a character vector, any of \code{"discontinuous"}, \code{"continuous"} and \code{"differentiable"}.}
+
+\item{simulate_with}{a character vector, any of \code{"interpolated"} and \code{"analytic"}: the fields the true paths
+are simulated with. See Details. The default runs both.}
 
 \item{variants}{a character vector of variants. See Details.}
 
@@ -81,6 +85,8 @@ a list with:
 \item \code{Settings}: every setting used.
 \item \code{Grids}: the two random grids, data frames with columns \code{x}, \code{y}, \code{u} and \code{v}.
 \item \code{VectorFields}: the base vector fields function of each continuity, e.g. for \code{\link[=visualizeEstTraj]{visualizeEstTraj()}}.
+\item \code{AnalyticFields}: the smooth fields the grids were sampled from, the base vector fields function the
+\code{"analytic"} data are simulated with.
 \item \code{Results}: a data frame with one row per setting and variant, holding the metrics.
 \item \code{Data}: for each setting, the true trajectory (\code{TrueTraj}), true path (\code{TrueData}) and observed data (\code{SimData}).
 \item \code{Fits}: if \code{keep_fits}, the estimated path, trajectory and (with the bootstrap) variance pieces for each setting and variant.
@@ -99,8 +105,9 @@ vector fields three ways:
 }
 
 Then, for every combination of positional error level, true trajectory
-complexity and continuity, it simulates a data set and fits FullFours paths
-followed by OneShot trajectories with the same fields, recording accuracy,
+complexity, continuity and source of the data (\code{simulate_with}), it
+simulates a data set and fits FullFours paths followed by OneShot
+trajectories with that continuity's fields, recording accuracy,
 coverage, interval width and run time. Run it with seeds 1, 2, ..., N to
 reproduce the full study. It needs the akima package.
 
@@ -114,14 +121,25 @@ grid point is \eqn{10 e_1 + 10 e_2 + 3 g}, where \eqn{e_1, e_2} are eddies
 (pure rotations about uniformly placed centres, with random direction,
 decaying with distance) and \eqn{g} is a current that follows a randomly
 rotated sine curve with random amplitude, frequency, phase and width. The
-vectors are then scaled so the longest has length 1. The two grids are
-drawn once for the whole replicate.
+vectors on the grid are then scaled so the longest has length 1. The two
+grids are drawn once for the whole replicate. The same formula, with the
+same scale, also defines smooth (analytic) fields everywhere, which equal
+the grid values at the grid points.
 
 \strong{Data.} For each setting, true trajectories with the complexity's number
 of equally spaced regions on \eqn{[0, t_{end}]} are drawn with
 \code{\link[=generateFullTrajectory]{generateFullTrajectory()}} (\code{sigma}, \code{k}). The true path is the
-\code{\link[=RungeKutta]{RungeKutta()}} solution through the trajectory-weighted fields of the
-setting's continuity, from a start position drawn uniformly on
+\code{\link[=RungeKutta]{RungeKutta()}} solution through the trajectory-weighted fields given by
+\code{simulate_with}:
+\itemize{
+\item \code{"interpolated"}: the fields of the setting's continuity, the same fields
+the method is fit with (a correctly specified model).
+\item \code{"analytic"}: the smooth fields the grids were sampled from, as real
+drifters move through smooth currents while the method only sees their
+gridded interpolation (a misspecified model, with no kinks in the truth).
+}
+
+The path starts from a position drawn uniformly on
 \code{start_range} in each dimension, with time step \code{t_step}. The fields are
 only defined on the grid, so if the path leaves \eqn{[-10, 10]^2}, the
 trajectories and start are drawn again (up to \code{max_attempts} times); the
@@ -144,7 +162,8 @@ is one of:
 total variance (\code{\link[=getEstimatedTrajectories_Full]{getEstimatedTrajectories_Full()}}).
 }
 
-Each setting is fitted with its own continuity's fields.
+Each setting is fitted with its own continuity's fields, whichever fields
+simulated its data.
 
 \strong{Metrics.} For each setting and variant:
 \itemize{

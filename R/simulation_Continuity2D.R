@@ -11,8 +11,9 @@
 #' * `differentiable`: bicubic interpolation ([akima::bicubic()]).
 #'
 #' Then, for every combination of positional error level, true trajectory
-#' complexity and continuity, it simulates a data set and fits FullFours paths
-#' followed by OneShot trajectories with the same fields, recording accuracy,
+#' complexity, continuity and source of the data (`simulate_with`), it
+#' simulates a data set and fits FullFours paths followed by OneShot
+#' trajectories with that continuity's fields, recording accuracy,
 #' coverage, interval width and run time. Run it with seeds 1, 2, ..., N to
 #' reproduce the full study. It needs the akima package.
 #'
@@ -26,14 +27,23 @@
 #' (pure rotations about uniformly placed centres, with random direction,
 #' decaying with distance) and \eqn{g} is a current that follows a randomly
 #' rotated sine curve with random amplitude, frequency, phase and width. The
-#' vectors are then scaled so the longest has length 1. The two grids are
-#' drawn once for the whole replicate.
+#' vectors on the grid are then scaled so the longest has length 1. The two
+#' grids are drawn once for the whole replicate. The same formula, with the
+#' same scale, also defines smooth (analytic) fields everywhere, which equal
+#' the grid values at the grid points.
 #'
 #' **Data.** For each setting, true trajectories with the complexity's number
 #' of equally spaced regions on \eqn{[0, t_{end}]} are drawn with
 #' [generateFullTrajectory()] (`sigma`, `k`). The true path is the
-#' [RungeKutta()] solution through the trajectory-weighted fields of the
-#' setting's continuity, from a start position drawn uniformly on
+#' [RungeKutta()] solution through the trajectory-weighted fields given by
+#' `simulate_with`:
+#' * `"interpolated"`: the fields of the setting's continuity, the same fields
+#'   the method is fit with (a correctly specified model).
+#' * `"analytic"`: the smooth fields the grids were sampled from, as real
+#'   drifters move through smooth currents while the method only sees their
+#'   gridded interpolation (a misspecified model, with no kinks in the truth).
+#'
+#' The path starts from a position drawn uniformly on
 #' `start_range` in each dimension, with time step `t_step`. The fields are
 #' only defined on the grid, so if the path leaves \eqn{[-10, 10]^2}, the
 #' trajectories and start are drawn again (up to `max_attempts` times); the
@@ -54,7 +64,8 @@
 #'   `B` bootstrap replicates added to OneShot's variance at each time, through the law of
 #'   total variance ([getEstimatedTrajectories_Full()]).
 #'
-#' Each setting is fitted with its own continuity's fields.
+#' Each setting is fitted with its own continuity's fields, whichever fields
+#' simulated its data.
 #'
 #' **Metrics.** For each setting and variant:
 #' * `error_sd`: the noise standard deviation the data set got, averaged over
@@ -83,6 +94,8 @@
 #' dimension's noise variance is that dimension's variance along the true path divided by the ratio. See Details.
 #' @param n_regions a named numeric vector. The number of regions in the true trajectories, named by complexity level.
 #' @param continuity a character vector, any of `"discontinuous"`, `"continuous"` and `"differentiable"`.
+#' @param simulate_with a character vector, any of `"interpolated"` and `"analytic"`: the fields the true paths
+#' are simulated with. See Details. The default runs both.
 #' @param variants a character vector of variants. See Details.
 #' @param B a whole number of at least 2. The number of bootstrap replicates for `"2x BIC + bootstrap"`.
 #' @param traj_refine a positive whole number. Each selected trajectory region is split into this many equal regions
@@ -109,6 +122,8 @@
 #' * `Settings`: every setting used.
 #' * `Grids`: the two random grids, data frames with columns `x`, `y`, `u` and `v`.
 #' * `VectorFields`: the base vector fields function of each continuity, e.g. for [visualizeEstTraj()].
+#' * `AnalyticFields`: the smooth fields the grids were sampled from, the base vector fields function the
+#'   `"analytic"` data are simulated with.
 #' * `Results`: a data frame with one row per setting and variant, holding the metrics.
 #' * `Data`: for each setting, the true trajectory (`TrueTraj`), true path (`TrueData`) and observed data (`SimData`).
 #' * `Fits`: if `keep_fits`, the estimated path, trajectory and (with the bootstrap) variance pieces for each setting and variant.
@@ -135,6 +150,7 @@ runSimulationStudy_Continuity2D = function(seed,
                                            error_snr = c(low = 1e8),
                                            n_regions = c(med = 10),
                                            continuity = c("discontinuous", "continuous", "differentiable"),
+                                           simulate_with = c("interpolated", "analytic"),
                                            variants = "2x BIC + bootstrap", B = 20, traj_refine = 1, cores = 1,
                                            patience = 10, t_end = 20, t_step = 0.01,
                                            path_nsplits = NULL, traj_nsplits = 300, CL = 0.95,
@@ -163,6 +179,10 @@ runSimulationStudy_Continuity2D = function(seed,
     stop("continuity must be distinct values from \"discontinuous\", \"continuous\" and \"differentiable\".", call. = FALSE)
   }
 
+  if(length(simulate_with) < 1 || !all(simulate_with %in% c("interpolated", "analytic")) || anyDuplicated(simulate_with)){
+    stop("simulate_with must be distinct values from \"interpolated\" and \"analytic\".", call. = FALSE)
+  }
+
   if(length(start_range) != 2 || start_range[1] > start_range[2] || start_range[1] < -10 || start_range[2] > 10){
     stop("start_range must be an increasing pair within [-10, 10], the grid.", call. = FALSE)
   }
@@ -189,69 +209,95 @@ runSimulationStudy_Continuity2D = function(seed,
 
   # ---- The random grid: two eddies and a Gulf Stream-like current -----------
 
-  createRandomGrid = function(){
+  # The smooth field the grid is sampled from, at one point and before
+  # scaling: two eddies and a current. p holds the random draws of
+  # createRandomGrid(). Only base R is used, so it can live in the base
+  # environment and carry nothing else with it.
+  analyticValue = function(pt, p){
 
-    grid_df = expand.grid(x = grid_coords, y = grid_coords)
-
-    # Random locations and directions for the eddies
-    eddy1_loc = c(stats::runif(1, -8, 8), stats::runif(1, -8, 8))
-    eddy2_loc = c(stats::runif(1, -8, 8), stats::runif(1, -8, 8))
-    eddy1_dir = sample(c(-1, 1), 1)
-    eddy2_dir = sample(c(-1, 1), 1)
-
-    # The current: a sine wave with random height, bends, shift and width,
-    # rotated by a random angle
-    stream_amplitude = stats::runif(1, 1, 5)
-    stream_frequency = stats::runif(1, 0.5, 3)
-    stream_phase = stats::runif(1, 0, 2*pi)
-    stream_width = stats::runif(1, 1, 5)
-    stream_angle = stats::runif(1, 0, 2*pi)
-    cos_a = cos(stream_angle)
-    sin_a = sin(stream_angle)
-
-    eddyInfluence = function(pt, loc, dir){
+    eddyInfluence = function(loc, dir){
       to_eddy = pt - loc
       dist_sq = sum(to_eddy^2) + 1e-6
       dir * c(-to_eddy[2], to_eddy[1])/(dist_sq*0.5 + 1)
     }
 
+    cos_a = cos(p$stream_angle)
+    sin_a = sin(p$stream_angle)
+
+    # Rotate the point into the stream's frame
+    rotated_px = pt[1]*cos_a + pt[2]*sin_a
+    rotated_py = -pt[1]*sin_a + pt[2]*cos_a
+
+    # Strength falls off with distance from the stream's centre line
+    stream_center_y = p$stream_amplitude*sin(p$stream_frequency*rotated_px + p$stream_phase)
+    stream_strength = exp(-(rotated_py - stream_center_y)^2/(2*p$stream_width^2))
+
+    # Flow along the tangent of the sine curve, rotated back
+    slope = p$stream_amplitude*p$stream_frequency*cos(p$stream_frequency*rotated_px + p$stream_phase)
+    tangent_rotated = c(1, slope)/sqrt(1 + slope^2)
+    tangent = c(tangent_rotated[1]*cos_a - tangent_rotated[2]*sin_a,
+                tangent_rotated[1]*sin_a + tangent_rotated[2]*cos_a)
+
+    10*eddyInfluence(p$eddy1_loc, p$eddy1_dir) +
+      10*eddyInfluence(p$eddy2_loc, p$eddy2_dir) +
+      3*tangent*stream_strength
+
+  }
+  analyticValue = utils::removeSource(analyticValue)
+  environment(analyticValue) = baseenv()
+
+  # Draws one field's random pieces and samples it on the grid. Returns the
+  # grid and the draws (with the scale), so the smooth field can be rebuilt.
+  createRandomGrid = function(){
+
+    grid_df = expand.grid(x = grid_coords, y = grid_coords)
+
+    p = list()
+
+    # Random locations and directions for the eddies
+    p$eddy1_loc = c(stats::runif(1, -8, 8), stats::runif(1, -8, 8))
+    p$eddy2_loc = c(stats::runif(1, -8, 8), stats::runif(1, -8, 8))
+    p$eddy1_dir = sample(c(-1, 1), 1)
+    p$eddy2_dir = sample(c(-1, 1), 1)
+
+    # The current: a sine wave with random height, bends, shift and width,
+    # rotated by a random angle
+    p$stream_amplitude = stats::runif(1, 1, 5)
+    p$stream_frequency = stats::runif(1, 0.5, 3)
+    p$stream_phase = stats::runif(1, 0, 2*pi)
+    p$stream_width = stats::runif(1, 1, 5)
+    p$stream_angle = stats::runif(1, 0, 2*pi)
+
     u = numeric(nrow(grid_df))
     v = numeric(nrow(grid_df))
 
     for(i in seq_len(nrow(grid_df))){
-
-      pt = c(grid_df$x[i], grid_df$y[i])
-
-      # Rotate the point into the stream's frame
-      rotated_px = pt[1]*cos_a + pt[2]*sin_a
-      rotated_py = -pt[1]*sin_a + pt[2]*cos_a
-
-      # Strength falls off with distance from the stream's centre line
-      stream_center_y = stream_amplitude*sin(stream_frequency*rotated_px + stream_phase)
-      stream_strength = exp(-(rotated_py - stream_center_y)^2/(2*stream_width^2))
-
-      # Flow along the tangent of the sine curve, rotated back
-      slope = stream_amplitude*stream_frequency*cos(stream_frequency*rotated_px + stream_phase)
-      tangent_rotated = c(1, slope)/sqrt(1 + slope^2)
-      tangent = c(tangent_rotated[1]*cos_a - tangent_rotated[2]*sin_a,
-                  tangent_rotated[1]*sin_a + tangent_rotated[2]*cos_a)
-
-      final_vec = 10*eddyInfluence(pt, eddy1_loc, eddy1_dir) +
-                  10*eddyInfluence(pt, eddy2_loc, eddy2_dir) +
-                  3*tangent*stream_strength
-
+      final_vec = analyticValue(c(grid_df$x[i], grid_df$y[i]), p)
       u[i] = final_vec[1]
       v[i] = final_vec[2]
     }
 
-    # Scale so the longest vector has length 1
-    max_mag = max(sqrt(u^2 + v^2))
-    grid_df$u = u/max_mag
-    grid_df$v = v/max_mag
+    # Scale so the longest vector on the grid has length 1
+    p$max_mag = max(sqrt(u^2 + v^2))
+    grid_df$u = u/p$max_mag
+    grid_df$v = v/p$max_mag
 
-    grid_df
+    list(grid = grid_df, params = p)
 
   }
+
+  # The smooth fields the two grids were sampled from, with the grids' scale,
+  # so they equal the grid values at the grid points
+  analyticFactory = function(p_1, p_2, value){
+    p_1 = p_1
+    p_2 = p_2
+    value = value
+    utils::removeSource(function(t, curPos){
+      matrix(c(value(curPos, p_1)/p_1$max_mag, value(curPos, p_2)/p_2$max_mag), nrow = 2, byrow = FALSE)
+    })
+  }
+  analyticFactory = utils::removeSource(analyticFactory)
+  environment(analyticFactory) = baseenv()
 
   # ---- The vector fields of each continuity ----------------------------------
 
@@ -313,11 +359,11 @@ runSimulationStudy_Continuity2D = function(seed,
   # ---- Settings --------------------------------------------------------------
 
   settings = expand.grid(error_level = names(error_snr), complexity = names(n_regions), continuity = continuity,
-                         stringsAsFactors = FALSE)
+                         simulate_with = simulate_with, stringsAsFactors = FALSE)
   settings$error_snr = unname(error_snr[settings$error_level])
   settings$n_true_regions = unname(n_regions[settings$complexity])
   settings$name = stringr::str_c("error_", settings$error_level, ".complexity_", settings$complexity,
-                                 ".continuity_", settings$continuity)
+                                 ".continuity_", settings$continuity, ".simulated_", settings$simulate_with)
 
   # ---- Simulate one data set -------------------------------------------------
 
@@ -493,15 +539,21 @@ runSimulationStudy_Continuity2D = function(seed,
 
   # Draw the replicate's grids, then simulate every data set, in a fixed order.
   set.seed(seed)
-  grid_1 = createRandomGrid()
-  grid_2 = createRandomGrid()
+  draw_1 = createRandomGrid()
+  draw_2 = createRandomGrid()
+  grid_1 = draw_1$grid
+  grid_2 = draw_2$grid
 
   vector_fields = lapply(stats::setNames(continuity, continuity), makeVectorFields, grid_1 = grid_1, grid_2 = grid_2)
+  analytic_fields = analyticFactory(draw_1$params, draw_2$params, analyticValue)
 
+  # Each setting is fit with its continuity's fields; its data come from those
+  # same fields ("interpolated") or from the smooth fields the grids were
+  # sampled from ("analytic")
   sim_data = lapply(seq_len(nrow(settings)), function(i){
     say("simulating data set ", i, "/", nrow(settings), ": ", settings$name[i])
     simulateData(n_true_regions = settings$n_true_regions[i], error_snr = settings$error_snr[i],
-                 vectorFields = vector_fields[[settings$continuity[i]]])
+                 vectorFields = if(settings$simulate_with[i] == "analytic") analytic_fields else vector_fields[[settings$continuity[i]]])
   })
   names(sim_data) = settings$name
 
@@ -519,7 +571,7 @@ runSimulationStudy_Continuity2D = function(seed,
           sprintf(" (%.1f s)", fit$metrics$time_total),
           if(!is.na(fit$metrics$error)) stringr::str_c(" FAILED: ", fit$metrics$error))
 
-      results[[length(results) + 1]] = data.frame(seed = seed, error_sd = noiseSD(sim_data[[i]]$TrueData, settings$error_snr[i]), settings[i, c("error_level", "error_snr", "complexity", "n_true_regions", "continuity")],
+      results[[length(results) + 1]] = data.frame(seed = seed, error_sd = noiseSD(sim_data[[i]]$TrueData, settings$error_snr[i]), settings[i, c("error_level", "error_snr", "complexity", "n_true_regions", "continuity", "simulate_with")],
                                                   fit$metrics, row.names = NULL, check.names = FALSE)
 
       if(keep_fits){
@@ -534,12 +586,13 @@ runSimulationStudy_Continuity2D = function(seed,
   say("done in ", sprintf("%.1f", as.numeric(difftime(Sys.time(), run_start, units = "mins"))), " min")
 
   out = list(Seed = seed,
-             Settings = list(study = "Continuity2D", error_snr = error_snr, n_regions = n_regions, continuity = continuity,
+             Settings = list(study = "Continuity2D", error_snr = error_snr, n_regions = n_regions, continuity = continuity, simulate_with = simulate_with,
                              variants = variants, B = B, traj_refine = traj_refine, cores = cores, patience = patience, t_end = t_end, t_step = t_step,
                              path_nsplits = path_nsplits, traj_nsplits = traj_nsplits, CL = CL,
                              sigma = sigma, k = k, start_range = start_range, max_attempts = max_attempts),
              Grids = list(grid_1, grid_2),
              VectorFields = vector_fields,
+             AnalyticFields = analytic_fields,
              Results = do.call(rbind, results),
              Data = sim_data)
 
