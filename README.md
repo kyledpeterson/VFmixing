@@ -16,7 +16,7 @@ You can install the development version of VFmixing from
 
 ``` r
 # install.packages("pak")
-pak::pak("jrodu/VFmixing")
+pak::pak("kyledpeterson/VFmixing")
 ```
 
 ## Example
