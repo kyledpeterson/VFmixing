@@ -12,11 +12,22 @@ mix vector fields given noisy positional data.
 ## Installation
 
 You can install the development version of VFmixing from
-[GitHub](https://github.com/) with:
+[GitHub](https://github.com/) with any one of:
 
 ``` r
 # install.packages("pak")
 pak::pak("kyledpeterson/VFmixing")
+
+# or, with remotes:
+# install.packages("remotes")
+remotes::install_github("kyledpeterson/VFmixing")
+```
+
+Or, from a local clone of the repository (run in its top folder):
+
+``` r
+# install.packages("devtools")
+devtools::install()
 ```
 
 ## Example
