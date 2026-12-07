@@ -1,6 +1,6 @@
 Package: VFmixing
 Title: Vector Field Model Mixing
-Version: 0.0.0.9000
+Version: 0.1.0
 Authors@R: 
     person("Kyle", "Peterson", , "kdp2abu@virginia.edu", role = c("aut", "cre"))
 Description: Functions to carry out methodology specifically designed to mix vector fields given potentially noisy positional data.
