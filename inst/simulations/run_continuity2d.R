@@ -7,19 +7,20 @@
 # Find this script with:
 #   system.file("simulations", "run_continuity2d.R", package = "VFmixing")
 #
-# Each seed draws two random grids and fits the low error, medium complexity
-# setting for each of the 3 continuities with 2x BIC + bootstrap (B = 20), once with
-# data simulated through the same interpolated fields and once with data simulated
-# through the smooth (analytic) fields the grids were sampled from.
-# It needs the akima package.
-# Each seed takes roughly 12 minutes on one core. Seeds are independent,
+# Each seed draws two random smooth fields, samples them on grids of spacing 1,
+# 0.5, 0.25 and 0.1, and fits the low error, medium complexity setting for each of
+# the 3 continuities on each grid with 2x BIC + bootstrap (B = 20), once with
+# data simulated through the same interpolated fields and once with data
+# simulated through the smooth (analytic) fields the grids were sampled from:
+# 24 fits per seed. It needs the akima package.
+# Each seed takes roughly 30 minutes on one core (about 70 s per fit). Seeds are independent,
 # so they can be split across machines or cores (for example, seeds 1:50 on one
 # and 51:100 on another, or one block of seeds per task of a job array).
 
 library(VFmixing)
 
 seeds = 1:100
-out_dir = "continuity2d_results"   # one .rds file per seed is written here
+out_dir = "continuity2d_spacing_results"   # one .rds file per seed is written here (a seed with a file is skipped)
 keep_fits = FALSE        # TRUE also keeps every fitted path, trajectory and variance piece
 
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
@@ -41,21 +42,23 @@ for(seed in seeds){
 
 # Combine the results of every finished seed
 files = list.files(out_dir, pattern = "^continuity2d_seed[0-9]+[.]rds$", full.names = TRUE)
-# (files saved before simulate_with existed hold interpolated data only)
+# (files saved before simulate_with existed hold interpolated data only, and
+# files saved before grid_spacing existed used spacing 1)
 results = do.call(rbind, lapply(files, function(f){
   r = readRDS(f)$Results
   if(is.null(r$simulate_with)) r$simulate_with = "interpolated"
+  if(is.null(r$grid_spacing)) r$grid_spacing = 1
   r
 }))
 
 saveRDS(results, file.path(out_dir, "continuity2d_results_all.rds"))
 
-# Example summary: mean of each metric by error level, complexity, continuity, data source and variant
-metric_cols = setdiff(names(results)[vapply(results, is.numeric, logical(1))], c("seed", "error_snr", "n_true_regions"))
-summary_table = aggregate(results[, metric_cols], by = results[, c("error_level", "complexity", "continuity", "simulate_with", "variant")], FUN = mean, na.rm = TRUE)
+# Example summary: mean of each metric by error level, complexity, continuity, data source, grid spacing and variant
+metric_cols = setdiff(names(results)[vapply(results, is.numeric, logical(1))], c("seed", "error_snr", "n_true_regions", "grid_spacing"))
+summary_table = aggregate(results[, metric_cols], by = results[, c("error_level", "complexity", "continuity", "simulate_with", "grid_spacing", "variant")], FUN = mean, na.rm = TRUE)
 print(summary_table)
 
 # Monte Carlo standard error of the mean coverage of the first trajectory, by the same groups
-mc_se = aggregate(results["traj_coverage_Trajectory1"], by = results[, c("error_level", "complexity", "continuity", "simulate_with", "variant")],
+mc_se = aggregate(results["traj_coverage_Trajectory1"], by = results[, c("error_level", "complexity", "continuity", "simulate_with", "grid_spacing", "variant")],
                   FUN = function(x){stats::sd(x, na.rm = TRUE)/sqrt(sum(!is.na(x)))})
 print(mc_se)
