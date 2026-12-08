@@ -10,6 +10,7 @@ runSimulationStudy_Continuity2D(
   n_regions = c(med = 10),
   continuity = c("discontinuous", "continuous", "differentiable"),
   simulate_with = c("interpolated", "analytic"),
+  grid_spacing = c(1, 0.5, 0.25, 0.1),
   variants = "2x BIC + bootstrap",
   B = 20,
   traj_refine = 1,
@@ -41,6 +42,10 @@ dimension's noise variance is that dimension's variance along the true path divi
 
 \item{simulate_with}{a character vector, any of \code{"interpolated"} and \code{"analytic"}: the fields the true paths
 are simulated with. See Details. The default runs both.}
+
+\item{grid_spacing}{a numeric vector of distinct positive spacings that each divide 20, the width of the grid.
+Each spacing samples the same smooth fields on its own grid over \eqn{[-10, 10]^2}. See Details. Spacing 1 gives
+the original study.}
 
 \item{variants}{a character vector of variants. See Details.}
 
@@ -83,11 +88,13 @@ a list with:
 \itemize{
 \item \code{Seed}: the seed.
 \item \code{Settings}: every setting used.
-\item \code{Grids}: the two random grids, data frames with columns \code{x}, \code{y}, \code{u} and \code{v}.
-\item \code{VectorFields}: the base vector fields function of each continuity, e.g. for \code{\link[=visualizeEstTraj]{visualizeEstTraj()}}.
+\item \code{Grids}: for each spacing (named by it, e.g. \code{Grids[["0.5"]]}), the two random grids, data frames with
+columns \code{x}, \code{y}, \code{u} and \code{v}.
+\item \code{VectorFields}: for each spacing, the base vector fields function of each continuity, e.g.
+\code{VectorFields[["0.5"]]$continuous} for \code{\link[=visualizeEstTraj]{visualizeEstTraj()}}.
 \item \code{AnalyticFields}: the smooth fields the grids were sampled from, the base vector fields function the
 \code{"analytic"} data are simulated with.
-\item \code{Results}: a data frame with one row per setting and variant, holding the metrics.
+\item \code{Results}: a data frame with one row per setting and variant, holding the metrics and the \code{grid_spacing}.
 \item \code{Data}: for each setting, the true trajectory (\code{TrueTraj}), true path (\code{TrueData}) and observed data (\code{SimData}).
 \item \code{Fits}: if \code{keep_fits}, the estimated path, trajectory and (with the bootstrap) variance pieces for each setting and variant.
 }
@@ -95,9 +102,9 @@ a list with:
 \description{
 One replicate of the simulation study on how the smoothness of the vector
 fields affects estimation. Each replicate draws two random ocean-like
-fields on a coarse grid over \eqn{[-10, 10]^2}, each made of two eddies
-and a meandering Gulf Stream-like current, and turns the grid values into
-vector fields three ways:
+fields over \eqn{[-10, 10]^2}, each made of two eddies and a meandering
+Gulf Stream-like current, samples them on grids of each spacing in
+\code{grid_spacing}, and turns the grid values into vector fields three ways:
 \itemize{
 \item \code{discontinuous}: the value at the nearest grid point (piecewise constant).
 \item \code{continuous}: bilinear interpolation (\code{\link[akima:bilinear]{akima::bilinear()}}).
@@ -105,7 +112,8 @@ vector fields three ways:
 }
 
 Then, for every combination of positional error level, true trajectory
-complexity, continuity and source of the data (\code{simulate_with}), it
+complexity, continuity, source of the data (\code{simulate_with}) and grid
+spacing, it
 simulates a data set and fits FullFours paths followed by OneShot
 trajectories with that continuity's fields, recording accuracy,
 coverage, interval width and run time. Run it with seeds 1, 2, ..., N to
@@ -116,15 +124,20 @@ function, apart from the package's estimation and evaluation functions and
 akima's interpolation.
 }
 \details{
-\strong{Grids.} Each grid has spacing 1 on \eqn{[-10, 10]^2}. Its value at a
-grid point is \eqn{10 e_1 + 10 e_2 + 3 g}, where \eqn{e_1, e_2} are eddies
-(pure rotations about uniformly placed centres, with random direction,
-decaying with distance) and \eqn{g} is a current that follows a randomly
-rotated sine curve with random amplitude, frequency, phase and width. The
-vectors on the grid are then scaled so the longest has length 1. The two
-grids are drawn once for the whole replicate. The same formula, with the
-same scale, also defines smooth (analytic) fields everywhere, which equal
-the grid values at the grid points.
+\strong{Grids.} Each field is \eqn{10 e_1 + 10 e_2 + 3 g}, where \eqn{e_1, e_2}
+are eddies (pure rotations about uniformly placed centres, with random
+direction, decaying with distance, fastest about 1.4 units from the centre)
+and \eqn{g} is a current that follows a randomly rotated sine curve with
+random amplitude, frequency, phase and width. It is scaled so the longest of
+its vectors on the spacing-1 grid has length 1, whatever the spacings used.
+The two fields are drawn once for the whole replicate, and these smooth
+(analytic) fields are the same at every spacing. Each spacing samples them
+on a grid over \eqn{[-10, 10]^2}, so a finer grid is a closer
+approximation of the same fields: the interpolations' relative error against
+the smooth fields is about 13\% (bilinear) and 11\% (bicubic) at spacing 1,
+5\% and 4\% at 0.5, 2\% and 1\% at 0.25, and 0.4\% and 0.05\% at 0.1. (On a 1/4
+degree satellite product, trilinear and tricubic interpolation differ by about 5\%, between
+what they differ by here at spacings 1 and 0.5.)
 
 \strong{Data.} For each setting, true trajectories with the complexity's number
 of equally spaced regions on \eqn{[0, t_{end}]} are drawn with
@@ -162,8 +175,8 @@ is one of:
 total variance (\code{\link[=getEstimatedTrajectories_Full]{getEstimatedTrajectories_Full()}}).
 }
 
-Each setting is fitted with its own continuity's fields, whichever fields
-simulated its data.
+Each setting is fitted with its own continuity's fields on its own grid,
+whichever fields simulated its data.
 
 \strong{Metrics.} For each setting and variant:
 \itemize{
@@ -184,6 +197,17 @@ confidence intervals, per trajectory.
 the same with OneShot's covariance alone (without the selection part).
 \item \code{selection_share}: for \code{"2x BIC + bootstrap"}, the average share of the
 trajectory variance that comes from the node selection.
+\item \verb{traj_coverage_pseudo_*}: the coverage of the pseudo-true trajectories by
+the same intervals. The pseudo-true trajectories are what the fit's nodes
+give from the exact, noise-free positions with the fitting fields (the
+fixed-node fit the bootstrap uses for its conditional means). They are
+what the estimate targets: when the data come from other fields
+(\code{"analytic"}), the intervals can only be expected to cover these, not the
+trajectories that generated the data.
+\item \code{traj_avg_sq_dist_pseudo}: \code{\link[=cubicAvgSquareDist]{cubicAvgSquareDist()}} between the estimated
+and pseudo-true trajectories (the estimation error).
+\item \code{pseudo_avg_sq_dist}: \code{\link[=cubicAvgSquareDist]{cubicAvgSquareDist()}} between the pseudo-true and
+true trajectories (the approximation bias of the fitting fields and nodes).
 \item \code{time_total}: elapsed seconds for the fit (including the bootstrap).
 }
 
@@ -194,8 +218,9 @@ If a fit fails, its metrics are \code{NA} and the error message is recorded.
 if(requireNamespace("akima", quietly = TRUE)){
   # One replicate with a single, quick setting
   run = runSimulationStudy_Continuity2D(seed = 1, error_snr = c(med = 1e4),
-                                        n_regions = c(low = 2),
-                                        continuity = "continuous", t_end = 5, variants = "2x BIC")
+                                        n_regions = c(low = 2), continuity = "continuous",
+                                        simulate_with = "interpolated", grid_spacing = 1,
+                                        t_end = 5, variants = "2x BIC")
   run$Results
 }
 
