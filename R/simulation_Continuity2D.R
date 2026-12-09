@@ -12,11 +12,22 @@
 #'
 #' Then, for every combination of positional error level, true trajectory
 #' complexity, continuity, source of the data (`simulate_with`) and grid
-#' spacing, it
-#' simulates a data set and fits FullFours paths followed by OneShot
-#' trajectories with that continuity's fields, recording accuracy,
-#' coverage, interval width and run time. Run it with seeds 1, 2, ..., N to
-#' reproduce the full study. It needs the akima package.
+#' spacing, it simulates a data set and fits FullFours paths followed by
+#' OneShot trajectories with that continuity's fields, recording accuracy,
+#' coverage, interval width and run time.
+#'
+#' Coverage is recorded against two targets: the trajectories that generated
+#' the data, and the fit's pseudo-true trajectories, what its nodes give from
+#' the exact, noise-free positions with the fitting fields. When the data come
+#' from the smooth fields (`"analytic"`), the gridded fields only approximate
+#' them, and the estimate converges to the pseudo-true trajectories rather
+#' than the generating ones. Coverage of the pseudo-true trajectories then
+#' shows whether the intervals are calibrated for what the method estimates,
+#' and the distance between the two targets is the approximation bias of the
+#' grid, which shrinks as the spacing does (see Metrics).
+#'
+#' Run it with seeds 1, 2, ..., N to reproduce the full study. It needs the
+#' akima package.
 #'
 #' This study is self-contained: everything it needs is defined inside this
 #' function, apart from the package's estimation and evaluation functions and

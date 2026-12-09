@@ -12,7 +12,10 @@
 # the 3 continuities on each grid with 2x BIC + bootstrap (B = 20), once with
 # data simulated through the same interpolated fields and once with data
 # simulated through the smooth (analytic) fields the grids were sampled from:
-# 24 fits per seed. It needs the akima package.
+# 24 fits per seed. Coverage is recorded against both the trajectories that
+# generated the data (traj_coverage_*) and the fits' pseudo-true trajectories
+# (traj_coverage_pseudo_*), the targets of the estimates when the fields only
+# approximate the truth. It needs the akima package.
 # Each seed takes roughly 30 minutes on one core (about 70 s per fit). Seeds are independent,
 # so they can be split across machines or cores (for example, seeds 1:50 on one
 # and 51:100 on another, or one block of seeds per task of a job array).
@@ -43,11 +46,14 @@ for(seed in seeds){
 # Combine the results of every finished seed
 files = list.files(out_dir, pattern = "^continuity2d_seed[0-9]+[.]rds$", full.names = TRUE)
 # (files saved before simulate_with existed hold interpolated data only, and
-# files saved before grid_spacing existed used spacing 1)
+# files saved before grid_spacing existed used spacing 1; files saved before the
+# pseudo-true metrics existed get NA for them)
+pseudo_cols = c("traj_coverage_pseudo_Trajectory1", "traj_coverage_pseudo_Trajectory2", "traj_avg_sq_dist_pseudo", "pseudo_avg_sq_dist")
 results = do.call(rbind, lapply(files, function(f){
   r = readRDS(f)$Results
   if(is.null(r$simulate_with)) r$simulate_with = "interpolated"
   if(is.null(r$grid_spacing)) r$grid_spacing = 1
+  for(col in setdiff(pseudo_cols, names(r))) r[[col]] = NA_real_
   r
 }))
 
@@ -58,7 +64,8 @@ metric_cols = setdiff(names(results)[vapply(results, is.numeric, logical(1))], c
 summary_table = aggregate(results[, metric_cols], by = results[, c("error_level", "complexity", "continuity", "simulate_with", "grid_spacing", "variant")], FUN = mean, na.rm = TRUE)
 print(summary_table)
 
-# Monte Carlo standard error of the mean coverage of the first trajectory, by the same groups
-mc_se = aggregate(results["traj_coverage_Trajectory1"], by = results[, c("error_level", "complexity", "continuity", "simulate_with", "grid_spacing", "variant")],
+# Monte Carlo standard error of the mean coverage of the first trajectory, true and
+# pseudo-true, by the same groups
+mc_se = aggregate(results[c("traj_coverage_Trajectory1", "traj_coverage_pseudo_Trajectory1")], by = results[, c("error_level", "complexity", "continuity", "simulate_with", "grid_spacing", "variant")],
                   FUN = function(x){stats::sd(x, na.rm = TRUE)/sqrt(sum(!is.na(x)))})
 print(mc_se)
