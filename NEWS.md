@@ -1,3 +1,10 @@
+# VFmixing (development version)
+
+* `visualizeEstTraj()` has a cleaner look: dark red and dark blue curves
+  (or your own `colors`), a dashed reference line at 1 (`reference_line`),
+  grey shading only where the fields are close to collinear, a legend at the
+  bottom that lists each trajectory once, and no gaps at the plot edges.
+
 # VFmixing 0.1.0
 
 First release.

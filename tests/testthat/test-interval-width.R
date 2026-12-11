@@ -27,7 +27,7 @@ test_that("avgCIWidthTraj returns one positive width per trajectory", {
 test_that("avgCIWidthTraj matches the bands drawn by visualizeEstTraj", {
   p = visualizeEstTraj(EstTraj = ExEstTraj_OneShot, EstPath = ExEstPath_FullFours, baseVectorFields = baseVectorFields,
                        t_grid_size = 0.01, CL = 0.95)
-  band = ggplot2::layer_data(p, 3)
+  band = ggplot2::layer_data(p, which(vapply(p$layers, function(l) inherits(l$geom, "GeomRibbon"), logical(1))))
   plotted = tapply(band$ymax - band$ymin, band$group, mean)
   expect_equal(unname(avgCIWidthTraj(ExEstTraj_OneShot)), unname(as.numeric(plotted)), tolerance = 1e-8)
 })
