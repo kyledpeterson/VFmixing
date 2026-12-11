@@ -40,6 +40,8 @@ visualizeFullPaths = function(PathList, TimeSplitsList, t_grid_size){
     
   }
   
-  ggplot2::ggplot(data = Full_Path_df, ggplot2::aes(x = X1, y = X2, fill = Sample)) + ggplot2::geom_path() + ggplot2::scale_fill_manual(values = rep("black",length(unique(Full_Path_df$Sample)))) + ggplot2::guides(fill = F)
+  ggplot2::ggplot(data = Full_Path_df, ggplot2::aes(x = X1, y = X2, group = Sample)) +
+    ggplot2::geom_path(color = "grey15") +
+    vfTheme()
 
 }

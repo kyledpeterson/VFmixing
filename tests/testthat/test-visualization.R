@@ -70,14 +70,58 @@ test_that("getTrajIntervals gives the gridded estimates and the intervals the ot
 })
 
 test_that("visualizeEstTraj works without the path and fields, and uses the labels", {
-  p = visualizeEstTraj(ExEstTraj_OneShot, t_grid_size = 0.05, labels = c("Geostrophic", "Ekman"))
-  expect_s3_class(p, "ggplot")
-  expect_equal(levels(p$layers[[1]]$data$Model), c("Geostrophic", "Ekman"))
-  # no collinearity shading without the path and fields: path, ribbon
-  expect_length(p$layers, 2)
+  layer_geoms = function(p) unname(vapply(p$layers, function(l) class(l$geom)[1], character(1)))
 
-  # with the path, fields and truth: path, shading, ribbon, truth
+  p = visualizeEstTraj(ExEstTraj_OneShot, t_grid_size = 0.05, labels = c("Field A", "Field B"))
+  expect_s3_class(p, "ggplot")
+  # no collinearity shading without the path and fields: reference line, bands, estimates
+  expect_equal(layer_geoms(p), c("GeomHline", "GeomRibbon", "GeomPath"))
+  expect_equal(levels(p$layers[[3]]$data$Model), c("Field A", "Field B"))
+  expect_false(p$layers[[2]]$show.legend)
+  expect_equal(p$layers[[1]]$data$yintercept, 1)
+
+  # dark red and dark blue by default, for the lines and their bands
+  built = ggplot2::ggplot_build(p)
+  expect_setequal(unique(built$data[[3]]$colour), c("#B2182B", "#2166AC"))
+  expect_setequal(unique(built$data[[2]]$fill), c("#B2182B", "#2166AC"))
+
+  # the example fields are never close to collinear: no shading, and no fill legend
   full = visualizeEstTraj(ExEstTraj_OneShot, ExTraj$Traj, ExTraj$TimeSplits, ExEstPath_FullFours, baseVectorFields, t_grid_size = 0.05)
-  expect_length(full$layers, 4)
+  expect_equal(layer_geoms(full), c("GeomHline", "GeomRibbon", "GeomPath", "GeomPath"))
+  expect_equal(full$scales$get_scales("fill")$guide, "none")
+
+  # fields collinear on two stretches: shading, reference line, bands, estimates, truth
+  fields = function(t, x){
+    B = baseVectorFields(t, x)
+    if((t > 1 && t < 1.6) || (t > 3 && t < 3.4)) B[, 2] = B[, 1]
+    B
+  }
+  shaded = visualizeEstTraj(ExEstTraj_OneShot, ExTraj$Traj, ExTraj$TimeSplits, ExEstPath_FullFours, fields, t_grid_size = 0.01)
+  expect_equal(layer_geoms(shaded), c("GeomRect", "GeomHline", "GeomRibbon", "GeomPath", "GeomPath"))
+  # one grey rectangle per stretch
+  shading = ggplot2::ggplot_build(shaded)$data[[1]]
+  expect_equal(nrow(shading), 2)
+  expect_true(all(shading$fill == "grey88"))
+  expect_equal(shading$xmin, c(1.01, 3.01), tolerance = 1e-8)
+  expect_equal(shading$xmax, c(1.6, 3.4), tolerance = 1e-8)
+  # the fill legend shows only the shading, not the bands
+  expect_equal(as.vector(ggplot2::ggplot_build(shaded)$plot$scales$get_scales("fill")$get_breaks()), "Cos(\U03B8) > 0.91")
+
   expect_error(visualizeEstTraj(ExEstTraj_OneShot, TrueTraj = ExTraj$Traj), "TrueTrajTimeSplits")
+})
+
+test_that("visualizeEstTraj takes custom colors and reference lines", {
+  p = visualizeEstTraj(ExEstTraj_OneShot, t_grid_size = 0.05, labels = c("A", "B"), colors = c(B = "black", A = "orange"),
+                       reference_line = NULL)
+  expect_equal(unname(vapply(p$layers, function(l) class(l$geom)[1], character(1))), c("GeomRibbon", "GeomPath"))
+  cols = unique(ggplot2::ggplot_build(p)$data[[2]][, c("colour", "group")])
+  expect_equal(cols$colour[order(cols$group)], c("orange", "black"))
+
+  p0 = visualizeEstTraj(ExEstTraj_OneShot, t_grid_size = 0.05, reference_line = 0)
+  expect_equal(p0$layers[[1]]$data$yintercept, 0)
+
+  expect_error(visualizeEstTraj(ExEstTraj_OneShot, colors = "red"), "one color per trajectory")
+  expect_error(visualizeEstTraj(ExEstTraj_OneShot, labels = c("A", "B"), colors = c(A = "red", C = "blue")), "named by")
+  expect_error(visualizeEstTraj(ExEstTraj_OneShot, reference_line = "1"), "reference_line")
+  expect_length(VFmixing:::trajColors(NULL, letters[1:10]), 10)
 })

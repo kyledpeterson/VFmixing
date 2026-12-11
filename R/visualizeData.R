@@ -20,5 +20,8 @@ visualizeData = function(Data, x_var = "X1", y_var = "X2"){
     stop("x_var and y_var must be among: ", paste(names(Data), collapse = ", "), call. = FALSE)
   }
   
-  ggplot2::ggplot(data = Data, ggplot2::aes(x = !!dplyr::sym(x_var), y = !!dplyr::sym(y_var))) + ggplot2::geom_point()
+  ggplot2::ggplot(data = Data, ggplot2::aes(x = !!dplyr::sym(x_var), y = !!dplyr::sym(y_var))) +
+    ggplot2::geom_point(alpha = 0.6) +
+    ggplot2::labs(x = axisLabel(x_var), y = axisLabel(y_var)) +
+    vfTheme()
 }

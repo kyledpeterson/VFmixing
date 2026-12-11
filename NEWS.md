@@ -1,3 +1,13 @@
+# VFmixing (development version)
+
+* The plots share one look: `theme_bw` with a grey border, no minor grid
+  lines, the legend at the bottom, "Time (t)" on time axes and no gaps at
+  their ends. Path bands and regions are now neutral grey under a blue path,
+  and trajectory curves are dark red and dark blue with a dashed line at 1.
+* `visualizeEstTraj()` takes `colors` and `reference_line`, shades only the
+  times where the fields are close to collinear (grey), and lists each
+  trajectory once in the legend.
+
 # VFmixing 0.1.0
 
 First release.
