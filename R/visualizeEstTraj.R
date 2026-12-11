@@ -133,15 +133,7 @@ visualizeEstTraj = function(EstTraj, TrueTraj = NULL, TrueTrajTimeSplits = NULL,
     ggplot2::scale_color_manual(name = "Model", values = trajectory_colors, guide = ggplot2::guide_legend(order = 2)) +
     ggplot2::scale_x_continuous(expand = c(0, 0)) +
     ggplot2::labs(x = "Time (t)", y = "Trajectory Value") +
-    ggplot2::theme_bw(base_size = 12) +
-    ggplot2::theme(panel.border = ggplot2::element_rect(color = "grey40", linewidth = 0.5),
-                   panel.grid.minor = ggplot2::element_blank(),
-                   panel.grid.major.x = ggplot2::element_blank(),
-                   legend.position = "bottom",
-                   legend.box = "horizontal",
-                   legend.title = ggplot2::element_text(face = "bold", size = 10),
-                   legend.text = ggplot2::element_text(size = 9.5),
-                   legend.key = ggplot2::element_rect(fill = "white", color = NA))
+    vfTheme(vertical_grid = FALSE)
 
 }
 

@@ -59,7 +59,7 @@ baseVectorFields
 #>     f2 = c(curPos[1], curPos[2])/sqrt(sum(c(curPos[1], curPos[2])^2))
 #>     matrix(c(f1, f2), nrow = 2, byrow = F)
 #> }
-#> <bytecode: 0x000001df54d47a88>
+#> <bytecode: 0x000001d5a600caf8>
 #> <environment: namespace:VFmixing>
 ```
 
@@ -122,7 +122,7 @@ The run time, in seconds:
 ``` r
 PathTime
 #>    user  system elapsed 
-#>    0.26    0.04    0.31
+#>    0.47    0.02    0.50
 ```
 
 Because the “FullFours” path has a covariance structure, the plot can
@@ -224,7 +224,7 @@ The run time, in seconds:
 ``` r
 TrajTime
 #>    user  system elapsed 
-#>    0.84    0.00    0.86
+#>    2.68    0.11    2.94
 ```
 
 By default, every candidate up to `nsplits` is fit before the best one
@@ -245,7 +245,7 @@ PatienceTime <- system.time(
 ``` r
 PatienceTime
 #>    user  system elapsed 
-#>    0.03    0.00    0.03
+#>    0.11    0.00    0.12
 
 # Same trajectory as the full search?
 isTRUE(all.equal(EstTrajPatience$Traj, EstTraj$Traj))
@@ -334,7 +334,7 @@ The run time, in seconds, with 20 bootstrap replicates:
 ``` r
 FullTime
 #>    user  system elapsed 
-#>    2.97    0.09    3.13
+#>    9.28    0.30   10.25
 ```
 
 The returned trajectory keeps One-Shot’s covariance as `Cov` and carries
@@ -420,11 +420,11 @@ run can be stopped and resumed, or split across machines by seed.
 | `runSimulationStudy_Misspecification2D()` | data from rotation and expansion, fit with scaled versions | low error, medium complexity | 2x BIC + bootstrap |
 | `runSimulationStudy_Continuity2D()` | random gridded fields, nearest / bilinear / bicubic; data simulated with the same fields or the smooth fields the grids sample, on grids of spacing 1, 0.5, 0.25 and 0.1; coverage of the true and the pseudo-true trajectories | low error, medium complexity, 3 continuities, 2 data sources, 4 grid spacings | 2x BIC + bootstrap |
 
-Positional error is set by a signal-to-noise ratio, scaled to how far each
-simulated drifter travels: each dimension's noise variance is that
-dimension's variance along the true path divided by `error_snr` (low 1e8,
-medium 1e4, high 1e2 by default). Each result records the noise standard
-deviation that gave (`error_sd`).
+Positional error is set by a signal-to-noise ratio, scaled to how far
+each simulated drifter travels: each dimension’s noise variance is that
+dimension’s variance along the true path divided by `error_snr` (low
+1e8, medium 1e4, high 1e2 by default). Each result records the noise
+standard deviation that gave (`error_sd`).
 
 Every study allows up to 300 trajectory regions (`traj_nsplits`) and
 takes a `traj_refine` argument (1 by default) that splits each selected

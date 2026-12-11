@@ -88,7 +88,7 @@ visualizeEstPath = function(Data, EstPath, t_grid_size = 0.01, x_var = "t", y_va
   y_sym = dplyr::sym(y_var)
 
   interval_label = stringr::str_c(round(100*CL), "% ", if(P_Int) "prediction" else "confidence")
-  interval_fill = "#F4B6B6"
+  interval_fill = "grey80"
   
   plot = ggplot2::ggplot()
 
@@ -132,7 +132,11 @@ visualizeEstPath = function(Data, EstPath, t_grid_size = 0.01, x_var = "t", y_va
 
   plot +
     ggplot2::geom_point(data = Data, ggplot2::aes(x = !!x_sym, y = !!y_sym), alpha = 0.25) +
-    ggplot2::geom_path(data = Full_Path_df, ggplot2::aes(x = !!x_sym, y = !!y_sym)) +
-    ggplot2::labs(x = x_var, y = y_var)
+    ggplot2::geom_path(data = Full_Path_df, ggplot2::aes(x = !!x_sym, y = !!y_sym), color = "#2166AC", linewidth = 0.7) +
+    ggplot2::labs(x = axisLabel(x_var), y = axisLabel(y_var)) +
+    # No gaps at the ends of a time axis
+    (if(x_var == "t") ggplot2::scale_x_continuous(expand = c(0, 0)) else NULL) +
+    (if(y_var == "t") ggplot2::scale_y_continuous(expand = c(0, 0)) else NULL) +
+    vfTheme()
 
 }

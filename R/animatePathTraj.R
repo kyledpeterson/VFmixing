@@ -93,9 +93,9 @@ animatePathTraj = function(PathList, TrajList, PathTimeSplits, TrajTimeSplits, b
     ggplot2::geom_segment(data = velocity_grid_df, ggplot2::aes(x = X1, y = X2, xend = X1 + X1v/5,
                                               yend = X2 + X2v/5), color = 'black',
                  arrow = grid::arrow(length = grid::unit(0.1,"cm")), linewidth = 0.5) + 
+    vfTheme() +
     ggplot2::theme(panel.grid.major = ggplot2::element_blank(),
-          panel.grid.minor = ggplot2::element_blank(),
-          panel.background = ggplot2::element_rect(fill = "aliceblue")) +
+                   panel.background = ggplot2::element_rect(fill = "aliceblue")) +
     gganimate::transition_time(t) + 
     ggplot2::labs(title = "Current Time: {format(round(frame_time,2),nsmall = 2)}")
   
