@@ -59,7 +59,7 @@ baseVectorFields
 #>     f2 = c(curPos[1], curPos[2])/sqrt(sum(c(curPos[1], curPos[2])^2))
 #>     matrix(c(f1, f2), nrow = 2, byrow = F)
 #> }
-#> <bytecode: 0x000001d5a600caf8>
+#> <bytecode: 0x000001d830e5aee0>
 #> <environment: namespace:VFmixing>
 ```
 
@@ -122,7 +122,7 @@ The run time, in seconds:
 ``` r
 PathTime
 #>    user  system elapsed 
-#>    0.47    0.02    0.50
+#>    0.50    0.08    0.60
 ```
 
 Because the “FullFours” path has a covariance structure, the plot can
@@ -224,7 +224,7 @@ The run time, in seconds:
 ``` r
 TrajTime
 #>    user  system elapsed 
-#>    2.68    0.11    2.94
+#>    1.35    0.08    1.47
 ```
 
 By default, every candidate up to `nsplits` is fit before the best one
@@ -245,7 +245,7 @@ PatienceTime <- system.time(
 ``` r
 PatienceTime
 #>    user  system elapsed 
-#>    0.11    0.00    0.12
+#>    0.06    0.00    0.05
 
 # Same trajectory as the full search?
 isTRUE(all.equal(EstTrajPatience$Traj, EstTraj$Traj))
@@ -334,7 +334,7 @@ The run time, in seconds, with 20 bootstrap replicates:
 ``` r
 FullTime
 #>    user  system elapsed 
-#>    9.28    0.30   10.25
+#>    4.59    0.29    5.16
 ```
 
 The returned trajectory keeps One-Shot’s covariance as `Cov` and carries
