@@ -15,7 +15,7 @@ visualizeEstTraj(
   Cos_Cutoff = 0.91,
   labels = NULL,
   colors = NULL,
-  reference_line = 1
+  reference_line = NULL
 )
 }
 \arguments{
@@ -47,7 +47,7 @@ are too colinear. Only used with \code{EstPath} and \code{baseVectorFields}.}
 \item{colors}{NULL or a character vector of colors, one per trajectory (named by the labels, or in their order).
 NULL gives dark red and dark blue for the first two trajectories, then other distinct colors.}
 
-\item{reference_line}{NULL or a number. The height of the dashed reference line; NULL leaves it out.}
+\item{reference_line}{NULL (the default, no line) or a number: the height of a dashed reference line.}
 }
 \value{
 a ggplot2 object.
@@ -55,9 +55,9 @@ a ggplot2 object.
 \description{
 Plots the estimated trajectories with their pointwise confidence bands (from
 \code{\link[=getTrajIntervals]{getTrajIntervals()}}), optionally with the true trajectories (dashed) and with
-the times shaded grey where the base vector fields are close to collinear. A
-dashed grey line marks \code{reference_line} (1 by default: a field at its given
-strength).
+the times shaded grey where the base vector fields are close to collinear,
+and optionally with a dashed grey line at \code{reference_line} (for example 1, a
+field at its given strength).
 }
 \examples{
 visualizeEstTraj(EstTraj = ExEstTraj_OneShot, t_grid_size = 0.05, labels = c("Field A", "Field B"))

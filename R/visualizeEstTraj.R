@@ -3,9 +3,9 @@
 #' @description
 #' Plots the estimated trajectories with their pointwise confidence bands (from
 #' [getTrajIntervals()]), optionally with the true trajectories (dashed) and with
-#' the times shaded grey where the base vector fields are close to collinear. A
-#' dashed grey line marks `reference_line` (1 by default: a field at its given
-#' strength).
+#' the times shaded grey where the base vector fields are close to collinear,
+#' and optionally with a dashed grey line at `reference_line` (for example 1, a
+#' field at its given strength).
 #'
 #' @param EstTraj an EstimatedTrajectory object.
 #' @param TrueTraj a list of numeric matrices. The list of coefficient matrices of a true trajectory. Not required.
@@ -25,7 +25,7 @@
 #' "Trajectory1", "Trajectory2", ...
 #' @param colors NULL or a character vector of colors, one per trajectory (named by the labels, or in their order).
 #' NULL gives dark red and dark blue for the first two trajectories, then other distinct colors.
-#' @param reference_line NULL or a number. The height of the dashed reference line; NULL leaves it out.
+#' @param reference_line NULL (the default, no line) or a number: the height of a dashed reference line.
 #'
 #' @returns a ggplot2 object.
 #' @export
@@ -42,7 +42,7 @@
 #'
 visualizeEstTraj = function(EstTraj, TrueTraj = NULL, TrueTrajTimeSplits = NULL, EstPath = NULL, baseVectorFields = NULL,
                             t_grid_size = 0.01, CL = 0.95, Cos_Cutoff = 0.91, labels = NULL, colors = NULL,
-                            reference_line = 1){
+                            reference_line = NULL){
 
   n_models = nrow(EstTraj$Traj[[1]])
   labels = trajLabels(labels, n_models)

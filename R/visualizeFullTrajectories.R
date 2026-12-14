@@ -48,7 +48,6 @@ visualizeFullTrajectories = function(TrajList, TimeSplitsList, t_grid_size){
   Full_Traj_df$Model = factor(Full_Traj_df$Model, levels = labels)
 
   ggplot2::ggplot(data = Full_Traj_df, ggplot2::aes(x = t, y = Trajectory, group = interaction(Sample, Model), color = Model)) +
-    ggplot2::geom_hline(yintercept = 1, linetype = "dashed", color = "grey35", linewidth = 0.5) +
     ggplot2::geom_line() +
     ggplot2::scale_color_manual(name = "Model", values = trajColors(NULL, labels)) +
     ggplot2::scale_x_continuous(expand = c(0, 0)) +
