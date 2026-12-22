@@ -60,8 +60,8 @@ regions and refit. The default, 1, keeps the selected regions. See Details.}
 \item{cores}{a positive whole number. The number of cores to run the bootstrap replicates on. See Details.}
 
 \item{worker_setup}{NULL or a function with no arguments, run once in each separate R process the replicates
-use (on Windows and inside RStudio) before they start. Use it to rebuild what can't be copied to those
-processes, such as functions compiled with Rcpp. See Details.}
+use (on Windows and inside RStudio) before they start, one process at a time. Use it to rebuild what can't be
+copied to those processes, such as functions compiled with Rcpp. See Details.}
 
 \item{worker_globals}{NULL or a character vector of object names, copied to each separate R process the
 replicates use. Objects that \code{baseVectorFields} (or \code{worker_setup}) uses by name are found and copied
@@ -166,7 +166,11 @@ uses a function compiled with Rcpp (\code{Rcpp::sourceCpp()} or
 \code{Rcpp::cppFunction()}), rebuild it in each of them with \code{worker_setup}, for
 example \code{worker_setup = function(){Rcpp::sourceCpp("interp.cpp")}} (it runs
 after the global objects are copied, so what it defines replaces them).
-Functions from installed packages are fine, compiled or not.
+Functions from installed packages are fine, compiled or not. \code{worker_setup}
+runs in one process at a time, so setups that share files can't collide. To
+compile once instead of in every process (including every restart with
+\code{worker_recycle}), give \code{Rcpp::sourceCpp()} the same \code{cacheDir} in the
+session and in \code{worker_setup}: the processes then load the session's build.
 
 On Linux and macOS, \code{options(VFmixing.parallel = "fork")} uses forked
 processes (\code{\link[parallel:mcdummies]{parallel::mclapply()}}) instead: copies of this session, which

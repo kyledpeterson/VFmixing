@@ -7,6 +7,10 @@
 * `visualizeEstTraj()` takes `colors` and an optional dashed `reference_line`
   (none by default), shades only the times where the fields are close to
   collinear (grey), and lists each trajectory once in the legend.
+* The parallel bootstrap runs `worker_setup` in one worker at a time, so
+  setups that share files can't collide (for example `Rcpp::sourceCpp()` with
+  one `cacheDir` in every worker, which could fail with "empty (zero-byte)
+  input file"), and no two workers compile at once.
 
 # VFmixing 0.1.0
 

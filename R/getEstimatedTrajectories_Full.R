@@ -76,7 +76,11 @@
 #' `Rcpp::cppFunction()`), rebuild it in each of them with `worker_setup`, for
 #' example `worker_setup = function(){Rcpp::sourceCpp("interp.cpp")}` (it runs
 #' after the global objects are copied, so what it defines replaces them).
-#' Functions from installed packages are fine, compiled or not.
+#' Functions from installed packages are fine, compiled or not. `worker_setup`
+#' runs in one process at a time, so setups that share files can't collide. To
+#' compile once instead of in every process (including every restart with
+#' `worker_recycle`), give `Rcpp::sourceCpp()` the same `cacheDir` in the
+#' session and in `worker_setup`: the processes then load the session's build.
 #'
 #' On Linux and macOS, `options(VFmixing.parallel = "fork")` uses forked
 #' processes ([parallel::mclapply()]) instead: copies of this session, which
@@ -127,8 +131,8 @@
 #' automatically; list anything else here, such as objects whose names are built at run time. They are
 #' looked up where this function is called. See Details.
 #' @param worker_setup NULL or a function with no arguments, run once in each separate R process the replicates
-#' use (on Windows and inside RStudio) before they start. Use it to rebuild what can't be copied to those
-#' processes, such as functions compiled with Rcpp. See Details.
+#' use (on Windows and inside RStudio) before they start, one process at a time. Use it to rebuild what can't be
+#' copied to those processes, such as functions compiled with Rcpp. See Details.
 #' @param worker_recycle NULL or a positive whole number. If set, the separate R processes the replicates run on are
 #' restarted after each has run this many replicates, which hands back all the memory they hold (each restart
 #' copies the global objects again and reruns `worker_setup`). NULL (the default) keeps them for the whole bootstrap.
@@ -494,9 +498,13 @@ startSocketWorkers = function(cores, job, globals, worker_globals, globals_env, 
   }
 
   # Anything the workers must build themselves, such as compiled (Rcpp)
-  # functions, whose pointers into compiled code don't survive being copied
+  # functions, whose pointers into compiled code don't survive being copied.
+  # One worker at a time: setups that share files, such as Rcpp::sourceCpp()
+  # with one cacheDir, can't collide, and no two compiles run at once.
   if(!is.null(worker_setup)){
-    parallel::clusterCall(cl, worker_setup)
+    for(node in seq_along(cl)){
+      parallel::clusterCall(cl[node], worker_setup)
+    }
   }
 
   # Send the job, with everything it carries (the data, the fitted path), to

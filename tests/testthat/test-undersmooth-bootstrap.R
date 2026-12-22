@@ -294,6 +294,24 @@ test_that("worker_setup runs in every separate worker before the jobs", {
   expect_equal(unlist(res), rep(42, 4))
 })
 
+test_that("worker_setup runs in one worker at a time", {
+  skip_on_cran()
+  old = options(VFmixing.parallel = "socket")
+  env = globalenv()
+  # Each setup logs its start and end to a shared file, holding for a moment in between
+  assign("setup_log_file", tempfile(fileext = ".log"), envir = env)
+  setup = function(){
+    cat("start\n", file = setup_log_file, append = TRUE)
+    Sys.sleep(0.5)
+    cat("end\n", file = setup_log_file, append = TRUE)
+  }
+  environment(setup) = env
+  on.exit({options(old); unlink(get("setup_log_file", envir = env)); rm(setup_log_file, envir = env)})
+  runInParallel(1:3, function(i){i}, cores = 3, worker_setup = setup)
+  # Run together, the starts would come before the ends; one at a time, they alternate
+  expect_equal(readLines(get("setup_log_file", envir = env)), rep(c("start", "end"), 3))
+})
+
 test_that("a compiled-code failure in the workers says how to fix it", {
   old = options(VFmixing.parallel = "socket")
   on.exit(options(old))
